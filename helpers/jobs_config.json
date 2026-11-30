@@ -3,7 +3,7 @@
 "chunks": 1,
 "min_size" : 100,
 "max_size" : 4000,
-"size_increment" : 150,
+"size_increment" : 100,
 "min_fill_chance" : 0.5,
 "max_fill_chance" : 1.0,
 "fill_chance_increment" : 0.05,

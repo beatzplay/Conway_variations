@@ -36,6 +36,7 @@ mod gpuboard;
 mod kernels {
     use super::*;
 
+    // Local stateless RNG
     #[inline(always)]
     fn philox_rng(mut counter: [u32; 4], key: [u32; 2]) -> [u32; 4] {
         const M0: u64 = 0xD251_1F53;
@@ -340,15 +341,17 @@ fn run_from_job(
             job.fill_chance,
             job.survival_chance,
             job.update_chance,
-        ); //boot kernel
+        );
+
+        //boot kernel
         let ctx = CudaContext::new(0)?;
         let stream = ctx.default_stream();
         const N: usize = 1024;
         let module = unsafe { kernels::load(&ctx)? };
         // set rng
         let seed: u64 = rng().random();
-        // run updates
 
+        // run updates
         board.update_cuda(stream.clone(), module.clone(), seed, generations)?;
 
         end_alive = board.board.iter().filter(|value| **value == 16).count();

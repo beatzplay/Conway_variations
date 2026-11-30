@@ -7,8 +7,8 @@ from math import ceil
 #keep cwd
 cwd = os.getcwd()
 # cd to \helpers\
-helper_path = PurePath(__file__).parent
-os.chdir(helper_path)
+#main_path = PurePath(__file__).parent
+#os.chdir(main_path)
 
 
 with open("jobs_config.json" ,"r") as jobs_config_file:
