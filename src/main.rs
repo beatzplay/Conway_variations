@@ -5,7 +5,7 @@ use core::{panic, time};
 use csv::Writer;
 use cuda_core::curand;
 
-use cuda_core::{CudaContext, DeviceBuffer, LaunchConfig, LaunchConfig1D, Stream};
+use cuda_core::CudaContext;
 use cuda_device::{DisjointSlice, gpu_printf, kernel, launch_bounds, launch_contract, thread};
 use cuda_host::cuda_module;
 use indicatif::ProgressBar;
@@ -81,9 +81,10 @@ mod kernels {
         }
         let mut value = cells[i];
         //check if cell updates
-        let key0 = [seed as u32 + 1, (seed >> 32) as u32 + 1];
+        let key0 = [seed as u32, (seed >> 32) as u32];
         let counter0 = [i as u32, (i >> 32) as u32, iteration, 0];
-        let updates = philox_rng(counter0, key0)[0];
+        let output = philox_rng(counter0, key0);
+        let updates = output[0];
         // if we update
         if ((updates as u64) < update_chance) {
             let x = i % width;
@@ -145,11 +146,8 @@ mod kernels {
 
             // check if inactive survive instantly
             value = if temp_val == 1 {
-                let key1 = [seed as u32 + 1, (seed >> 32) as u32 + 1];
-                let counter1 = [i as u32, (i >> 32) as u32, iteration, 0];
-                let random = philox_rng(counter1, key1)[0];
                 //gpu_printf!("{}", random);
-                ((random as u64) < survival) as u8
+                ((output[1] as u64) < survival) as u8
             } else {
                 temp_val
             };
@@ -160,29 +158,6 @@ mod kernels {
         }
     }
 }
-
-// basic philox rng
-
-// launch config fn from https://github.com/arpanpathak/cuda-oxide-demo/blob/main/src/bin/08_parallel_matrix_rotatin.rs
-fn launch_config(n: usize) -> LaunchConfig {
-    let grid = (n as u32).div_ceil(TILE as u32);
-    LaunchConfig {
-        grid_dim: (grid, grid, 1),
-        block_dim: (TILE as u32, TILE as u32, 1),
-        shared_mem_bytes: 0,
-    }
-}
-
-const Kernel: [(i8, i8); 8] = [
-    (-1, -1),
-    (-1, 0),
-    (-1, 1),
-    (0, -1),
-    (0, 1),
-    (1, -1),
-    (1, 0),
-    (1, 1),
-];
 
 #[derive(Serialize, Deserialize, Debug)]
 
@@ -235,54 +210,8 @@ impl Display for boarder_style {
         }
     }
 }
-fn get_neighbors(
-    (x, y): (usize, usize),
-    width: usize,
-    height: usize,
-    boarder_style: &boarder_style,
-) -> ([(usize, usize); 8], usize) {
-    let mut outvec: [(usize, usize); 8] = [(0, 0); 8];
-    let mut length = 0;
-    for (index, (x_off, y_off)) in Kernel.iter().enumerate() {
-        let x_neighbor: i32 = x as i32 + *x_off as i32;
-        let y_neighbor: i32 = y as i32 + *y_off as i32;
 
-        match boarder_style {
-            boarder_style::Wrap => {
-                let ux: usize = x_neighbor.rem_euclid(width as i32).try_into().unwrap();
-                let uy: usize = y_neighbor.rem_euclid(height as i32).try_into().unwrap();
-                outvec[length] = (
-                    x_neighbor.rem_euclid(width as i32).try_into().unwrap(),
-                    y_neighbor.rem_euclid(height as i32).try_into().unwrap(),
-                );
-                length += 1;
-            }
-            boarder_style::NonWrap => {
-                if (0..width as i32).contains(&x_neighbor)
-                    && (0..height as i32).contains(&y_neighbor)
-                {
-                    outvec[length] = (
-                        x_neighbor.try_into().unwrap(),
-                        y_neighbor.try_into().unwrap(),
-                    );
-                    length += 1;
-                }
-            }
-        }
-    }
-    return (outvec, length);
-}
-
-pub struct GpuBoard {
-    width: usize,
-    height: usize,
-    boarders: boarder_style,
-    //0u8 = dead, 1u8 = inactive, 16u8 = alive
-    board: Vec<u8>,
-    survival: f64,
-}
-
-impl Display for GpuBoard {
+impl Display for gpuboard::GpuBoard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for row in 0..self.height {
             for col in 0..self.width {
@@ -356,7 +285,6 @@ fn run_from_job(
             //boot kernel
             let ctx = CudaContext::new(0)?;
             let stream = ctx.default_stream();
-            const N: usize = 1024;
             let module = unsafe { kernels::load(&ctx)? };
             // set rng
             let seed: u64 = rng().random();

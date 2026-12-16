@@ -82,6 +82,7 @@ impl GpuBoard {
                 &mut new_board,
             )?;
             std::mem::swap(&mut board_dev, &mut new_board);
+            //TODO: collect data over run
             //bar.inc(1);
         }
 
