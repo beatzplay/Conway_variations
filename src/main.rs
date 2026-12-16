@@ -206,7 +206,7 @@ struct CsvData {
     fill_chance: f64,
     update_chance: f64,
     generations: usize,
-    wrap: String,
+    wrap: bool,
     time: f64,
     alive: usize,
     inactive: usize,
@@ -217,6 +217,15 @@ struct CsvData {
 enum boarder_style {
     Wrap,
     NonWrap,
+}
+
+impl boarder_style {
+    fn to_bool(&self) -> bool {
+        match &self {
+            Wrap => true,
+            _ => false,
+        }
+    }
 }
 impl Display for boarder_style {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -303,80 +312,82 @@ fn run_from_job(
     mut writer: Writer<File>,
 ) -> Result<Writer<File>, Box<dyn std::error::Error>> {
     if job.update_chance == 0.0 {
-        panic!("update chance is 0.0");
-    }
-    // normalize wanted generations with update chance so we get the amount of updates we want
-    let generations = (job.generations as f64 / job.update_chance) as usize;
+        // return early
+        Ok(writer)
+    } else {
+        // normalize wanted generations with update chance so we get the amount of updates we want
+        let generations = (job.generations as f64 / job.update_chance) as usize;
 
-    //println!("{}", date);
+        //println!("{}", date);
 
-    /* writer.write_record([
-        "id",
-        "seed",
-        "trial",
-        "height",
-        "width",
-        "fill_chance",
-        "update_chance"
-        "generations",
-        "wrap",
-        "time",
-        "surived",
-    ])?; */
-    let wrap = match job.wrap {
-        false => boarder_style::NonWrap,
-        true => boarder_style::Wrap,
-    };
-    for trial in 0..job.trials {
-        let id = Uuid::new_v4();
-
-        let timer = Instant::now();
-        let mut end_alive: usize = 0;
-        let mut end_inactive: usize = 0;
-
-        let mut board = gpuboard::GpuBoard::new_random(
-            job.width,
-            job.height,
-            wrap.clone(),
-            job.fill_chance,
-            job.survival_chance,
-            job.update_chance,
-        );
-
-        //boot kernel
-        let ctx = CudaContext::new(0)?;
-        let stream = ctx.default_stream();
-        const N: usize = 1024;
-        let module = unsafe { kernels::load(&ctx)? };
-        // set rng
-        let seed: u64 = rng().random();
-
-        // run updates
-        board.update_cuda(stream.clone(), module.clone(), seed, generations)?;
-
-        end_alive = board.board.iter().filter(|value| **value == 16).count();
-        end_inactive = board.board.iter().filter(|value| **value == 1).count();
-
-        let time = timer.elapsed();
-
-        let data = CsvData {
-            id: id.to_string(),
-            trial: trial,
-            height: job.height,
-            width: job.width,
-            fill_chance: job.fill_chance,
-            update_chance: job.update_chance,
-            generations: job.generations,
-            wrap: wrap.to_string(),
-            time: time.as_secs_f64(),
-            alive: end_alive,
-            inactive: end_inactive,
-            survival_chance: job.survival_chance,
+        /* writer.write_record([
+            "id",
+            "seed",
+            "trial",
+            "height",
+            "width",
+            "fill_chance",
+            "update_chance"
+            "generations",
+            "wrap",
+            "time",
+            "surived",
+        ])?; */
+        let wrap = match job.wrap {
+            false => boarder_style::NonWrap,
+            true => boarder_style::Wrap,
         };
-        //println!("{:?}", data);
-        writer.serialize(data)?;
+        for trial in 0..job.trials {
+            let id = Uuid::new_v4();
+
+            let timer = Instant::now();
+            let mut end_alive: usize = 0;
+            let mut end_inactive: usize = 0;
+
+            let mut board = gpuboard::GpuBoard::new_random(
+                job.width,
+                job.height,
+                wrap.clone(),
+                job.fill_chance,
+                job.survival_chance,
+                job.update_chance,
+            );
+
+            //boot kernel
+            let ctx = CudaContext::new(0)?;
+            let stream = ctx.default_stream();
+            const N: usize = 1024;
+            let module = unsafe { kernels::load(&ctx)? };
+            // set rng
+            let seed: u64 = rng().random();
+
+            // run updates
+            board.update_cuda(stream.clone(), module.clone(), seed, generations)?;
+
+            end_alive = board.board.iter().filter(|value| **value == 16).count();
+            end_inactive = board.board.iter().filter(|value| **value == 1).count();
+
+            let time = timer.elapsed();
+
+            let data = CsvData {
+                id: id.to_string(),
+                trial: trial,
+                height: job.height,
+                width: job.width,
+                fill_chance: job.fill_chance,
+                update_chance: job.update_chance,
+                generations: job.generations,
+                wrap: job.wrap,
+                time: time.as_secs_f64(),
+                alive: end_alive,
+                inactive: end_inactive,
+                survival_chance: job.survival_chance,
+            };
+            //println!("{:?}", data);
+            writer.serialize(data)?;
+        }
+        Ok(writer)
     }
-    Ok(writer)
 }
 
 fn wait() {

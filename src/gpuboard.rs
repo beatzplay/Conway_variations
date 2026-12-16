@@ -17,6 +17,7 @@ pub struct GpuBoard {
     pub board: Vec<u8>,
     pub survival: f64,
     pub update_chance: f64,
+    pub living_inactive_over_time: Vec<(usize, usize)>,
 }
 impl GpuBoard {
     pub fn new_random(
@@ -38,6 +39,7 @@ impl GpuBoard {
             board: board,
             survival: survival,
             update_chance,
+            living_inactive_over_time: Vec::<(usize, usize)>::new(),
         };
     }
 
