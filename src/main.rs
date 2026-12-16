@@ -239,6 +239,8 @@ fn load_jobs(job_name: String) -> Result<Vec<Job>, Box<dyn Error>> {
 fn run_from_job(
     job: &Job,
     mut writer: Writer<File>,
+    ctx: Arc<CudaContext>,
+    stream: Arc<cuda_core::Stream>,
 ) -> Result<Writer<File>, Box<dyn std::error::Error>> {
     if job.update_chance == 0.0 {
         // return early
@@ -247,7 +249,8 @@ fn run_from_job(
         // normalize wanted generations with update chance so we get the amount of updates we want
         let generations = (job.generations as f64 / job.update_chance) as usize;
 
-        //println!("{}", date);
+        // load CUDA module
+        let module: LoadedModule = unsafe { kernels::load(&ctx)? };
 
         /* writer.write_record([
             "id",
@@ -282,10 +285,6 @@ fn run_from_job(
                 job.update_chance,
             );
 
-            //boot kernel
-            let ctx = CudaContext::new(0)?;
-            let stream = ctx.default_stream();
-            let module = unsafe { kernels::load(&ctx)? };
             // set rng
             let seed: u64 = rng().random();
 
@@ -350,9 +349,12 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     //println!("{}", date);
     let mut writer = Writer::from_path(date)?;
+    //boot kernel
+    let ctx: Arc<CudaContext> = CudaContext::new(0)?;
+    let stream: Arc<cuda_core::Stream> = ctx.default_stream();
 
     for job in jobs {
-        writer = run_from_job(&job, writer).unwrap();
+        writer = run_from_job(&job, writer, ctx.clone(), stream.clone()).unwrap();
         writer.flush()?;
         bar.inc(1);
     }
