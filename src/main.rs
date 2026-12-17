@@ -360,6 +360,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let elapsed = time_overall.elapsed();
     println!("took {:?} seconds", elapsed);
+    print!("\x07");
+    let _ = std::io::stdout().flush();
     //wait();
     Ok(())
 }

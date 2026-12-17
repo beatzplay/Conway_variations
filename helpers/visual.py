@@ -45,7 +45,7 @@ full_data = pd.concat((pd.read_csv(filename) for filename in data_sets), ignore_
 full_data = full_data.round(3)
 
 data = analyse_df(full_data)
-data = data[data["fill_chance"]==0.5]
+#data = data[data["fill_chance"]==0.5]
 
 full_data["area"] = full_data["width"]*full_data["height"]
 full_data["log_area"] = np.log10(full_data["area"])
@@ -55,9 +55,9 @@ full_data["log_time_per_cell"] = np.log10(full_data["time"]/(full_data["area"]*f
 
 
 # flags
-pca_flag = 1
+pca_flag = 0
 time_flag = 0
-fractions_flag = 0
+fractions_flag = 1
 
 
 if pca_flag:
@@ -158,10 +158,12 @@ if fractions_flag:
     plt.figure(1)
     fig2, ax2 = plt.subplots()
     fig2.colorbar(plt.cm.ScalarMappable(norm=Normalize(min(data["update_chance"]),max(data["update_chance"])), cmap=cmap_name), ax=ax2, label = "Chance to update each cell")
+    g = full_data.groupby(['update_chance', 'survival_chance'])[['alive_frac', 'inactive_frac']].mean().reset_index()
     filtered_data = data[data["area"] == 16000000]
-    ax2.scatter(filtered_data["survival_chance"],filtered_data["inactive"]/filtered_data["area"],c=filtered_data["update_chance"],cmap=colormap)
+    ax2.scatter(g["survival_chance"],g["inactive_frac"],c=g["update_chance"],cmap=colormap)
     ax2.set_xlabel("Survival Chance")
     ax2.set_ylabel("Inactive Cell fraction")
+  
     
     
 plt.figure(2)
